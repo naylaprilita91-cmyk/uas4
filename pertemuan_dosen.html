@@ -1,0 +1,164 @@
+<nav>
+    <a href="/dashboard/dosen">Dashboard</a> |
+    <a href="/dosen/pertemuan">Pertemuan</a> |
+    <a href="/dosen/daftar_mahasiswa">Daftar Mahasiswa</a> |
+    <a href="/logout">Logout</a>
+</nav>
+
+<hr>
+
+<h1>Dosen</h1>
+
+{% if p_detail %}
+
+    <h2>Detail Pertemuan</h2>
+
+    <p><strong>{{ p_detail.nama }}</strong></p>
+    <p>Tanggal: {{ p_detail.tanggal }}</p>
+    <p>Waktu: {{ p_detail.mulai }} - {{ p_detail.selesai }}</p>
+
+    <a href="javascript:void(0);"
+       id="mulai-link"
+       onclick="mulai()">
+        Mulai Presensi
+    </a>
+
+    <div id="cam-box" style="display:none; margin-top:15px;">
+        <video id="v"
+               width="300"
+               height="200"
+               autoplay
+               style="border:1px solid black;">
+        </video>
+
+        <canvas id="c" style="display:none;"></canvas>
+    </div>
+
+    <h3>Daftar Hadir Mahasiswa</h3>
+
+    {% if list_hadir %}
+        {% for h in list_hadir %}
+            <p>{{ loop.index }}. {{ h.info }}</p>
+        {% endfor %}
+    {% else %}
+        <p>Tidak ada mahasiswa hadir.</p>
+    {% endif %}
+
+    <!-- Library jsQR -->
+    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+
+    <script>
+        let streamObj = null;
+        let intervalScan = null;
+
+        function mulai() {
+            document.getElementById('mulai-link').style.display = 'none';
+            document.getElementById('cam-box').style.display = 'block';
+
+            navigator.mediaDevices.getUserMedia({
+                video: { facingMode: "environment" }
+            }).then(stream => {
+                streamObj = stream;
+                document.getElementById('v').srcObject = stream;
+                intervalScan = setInterval(scan, 1000);
+            });
+        }
+
+        function stop() {
+            if (streamObj) {
+                streamObj.getTracks().forEach(track => track.stop());
+            }
+
+            clearInterval(intervalScan);
+
+            document.getElementById('cam-box').style.display = 'none';
+            document.getElementById('mulai-link').style.display = 'block';
+        }
+
+        function scan() {
+            const video = document.getElementById('v');
+            const canvas = document.getElementById('c');
+            const ctx = canvas.getContext('2d');
+
+            if (video.readyState === video.HAVE_ENOUGH_DATA) {
+                canvas.height = video.videoHeight;
+                canvas.width = video.videoWidth;
+
+                ctx.drawImage(video, 0, 0);
+
+                const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const code = jsQR(imageData.data, canvas.width, canvas.height);
+
+                if (code) {
+                    const waktuMulai = new Date("{{ p_detail.tanggal }}T{{ p_detail.mulai }}");
+                    const selisihMenit = (new Date() - waktuMulai) / 60000;
+
+                    if (selisihMenit > 15) {
+                        alert("ERROR: Sudah telat lebih dari 15 menit!");
+                        stop();
+                        return;
+                    }
+
+                    fetch('/dosen/submit_absen', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            id_p: "{{ p_detail.id }}",
+                            info_mhs: code.data
+                        })
+                    })
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.status === "success") {
+                            stop();
+                            location.reload();
+                        } else {
+                            alert("ERROR: " + data.message);
+                            stop();
+                        }
+                    });
+                }
+            }
+        }
+    </script>
+
+{% else %}
+
+    <form action="/dosen/hapus_semua">
+        <button type="submit"
+                onclick="return confirm('Yakin ingin menghapus semua pertemuan?');">
+            Hapus Semua Pertemuan
+        </button>
+    </form>
+
+    <h3>Tambah Pertemuan</h3>
+
+    <form action="/dosen/tambah" method="POST">
+        <p>Nama: <input type="text" name="nama" required></p>
+        <p>Tanggal: <input type="date" name="tanggal" required></p>
+        <p>Waktu Mulai: <input type="time" name="mulai" required></p>
+        <p>Waktu Selesai: <input type="time" name="selesai" required></p>
+
+        <button type="submit">Submit</button>
+    </form>
+
+    <hr>
+
+    <h3>Daftar Pertemuan</h3>
+
+    {% if pertemuan %}
+        {% for p in pertemuan %}
+            <p>
+                {{ loop.index }}.
+                {{ p.nama }} |
+                {{ p.mulai }} - {{ p.selesai }}
+                <a href="/dosen/pertemuan/{{ p.id }}">Detail</a>
+            </p>
+        {% endfor %}
+    {% else %}
+        <p>Tidak ada data.</p>
+    {% endif %}
+
+{% endif %}

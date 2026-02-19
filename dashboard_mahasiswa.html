@@ -1,0 +1,19 @@
+<nav>
+    <a href="/dashboard/mahasiswa">Dashboard</a> |
+    <a href="/mahasiswa/pertemuan">Pertemuan</a> |
+    <a href="/logout">Logout</a>
+</nav>
+
+<hr>
+
+<h1>Mahasiswa</h1>
+
+<p>
+    Current User:
+    <strong>{{ session['user_login'] }}</strong>
+</p>
+
+<p>
+    Nomor Induk:
+    <strong>{{ session['nim'] }}</strong>
+</p>
